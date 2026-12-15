@@ -1,204 +1,210 @@
-# udi-lotuslantern-ble — Lotus Lantern plugin for eisy (eisy-ui / PG3x)
+# udi-lotuslantern-ble
 
-Version 0.1.1
+**Control Lotus Lantern Bluetooth LED strips from your eisy.** Version 0.1.1
 
-Control **BLEDOM / ELK-BLEDOM** Bluetooth LED strips — the ones set up with the
-**Lotus Lantern** phone app — from an eisy or Polisy: on/off, dimming, RGB
-colour, colour presets, white temperature, all 29 firmware effects and effect
-speed, usable in IoX programs and scenes.
+This plugin lets your eisy turn on, dim, colour and animate the cheap
+Bluetooth LED strips that you normally set up with the **Lotus Lantern** phone
+app. It uses the eisy's built-in Bluetooth, so you need no extra hardware.
+Each strip becomes a node in eisy-ui that you can use in scenes and programs,
+just like any other light.
 
-Frame layouts come from [lotus-led-python](https://github.com/AlexMelanFromRingo/lotus-led-python)
-(MIT); its `protocol.py` is vendored unchanged in `lotus_led/`.
+What you can do:
 
-## How it fits together
+* **On, off and dimming.** The strip behaves like a dimmer in IoX scenes.
+* **Any colour**, 12 colour presets, or white from warm (1500 K) to cool (9000 K).
+* **41 effects:** the strip's own 29 built-in animations plus 12 more that the
+  eisy plays: Breathe, Smooth Rainbow, Colour Wave, Fireplace, Candlelight,
+  Aurora, Ocean, Meteor, Comet, Police Lights, Storm and Two-Colour Fade.
+* **Scenes:** 18 ready-made ones (Reading, Movie, Night Light, Party,
+  Christmas, …) and 8 of your own.
+* **Timed changes:** a sunrise wake-up light, a sunset fade, a sleep timer.
+* **Notify Flash:** flash a colour for a doorbell or alarm, then go back to
+  what was showing.
+* **Music mode** using the strip's own microphone, if it has one.
 
-Two ways to reach the strips — pick one with the `transport` parameter:
+---
 
-```
- transport=native (default on eisy)
- ┌───────────────────────────────┐   BLE (ATT write to FFF3)   ┌────────────┐
- │ eisy: node server             │ ──────────────────────────► │ ELK-BLEDOM │
- │  + FreeBSD kernel BT stack    │                             └────────────┘
- └───────────────────────────────┘
+## Will it work with my lights?
 
- transport=bridge (strips out of the eisy's range)
- ┌──────────────┐  HTTP/LAN  ┌──────────────────────────┐  BLE  ┌────────────┐
- │ eisy         │ ─────────► │ Raspberry Pi:            │ ────► │ ELK-BLEDOM │
- │ node server  │            │ bridge/lotus_bridge.py   │       └────────────┘
- └──────────────┘            └──────────────────────────┘
-```
+The plugin works with strips that use the common **ELK-BLEDOM** Bluetooth
+controller. Those are sold under many brand names, so go by these signs
+rather than the brand:
 
-**Native (eisy Bluetooth).** `bleak`, the library lotus-led-python is built
-on, has no FreeBSD backend, but FreeBSD's own Bluetooth stack already does LE
-scanning (`hccontrol le_scan`) and LE connections on the ATT channel through
-L2CAP sockets. `transports/freebsd_ble.py` adds the one missing piece: a tiny
-GATT client that finds the strip's FFF3 characteristic and writes frames to
-it. No extra hardware, no extra packages.
+* ✅ The instructions tell you to use the **Lotus Lantern** app.
+* ✅ In your phone's Bluetooth list the strip shows up as `ELK-BLEDOM`,
+  `BLEDOM`, `ELK-BLEDOB`, `LEDBLE`, `ELK-BULB` or `MELK`.
+* ❌ Not lights that use other apps (Govee, Philips Hue, LIFX, Magic Home,
+  Happy Lighting, Triones).
+* ❌ Not **Lotus Lamp X** lights. It's a different app with a different protocol.
+* ❌ Not Wi-Fi or Zigbee lights. These strips are Bluetooth only.
 
-> **Status:** written against the FreeBSD source and tested against a
-> simulated strip, but not yet on a real eisy. Run the probe below first.
+Step 2 below checks your strip for certain before you install anything.
 
-**Bridge.** A small, generic HTTP-to-BLE relay for a Raspberry Pi (or any
-Linux / Windows / macOS machine) placed near strips that are out of the
-eisy's radio range. It knows nothing about LED strips beyond a scan filter.
+## What you need
 
-If you run PG3 on Linux with Bluetooth instead of an eisy, set
-`transport=local`.
+* An **eisy** running eisy-ui. Your Universal Devices login opens it at
+  https://eisy.local.
+* The strip within about **30 feet (10 m)** of the eisy indoors. Walls and
+  metal shorten that. For strips further away, see
+  [Strips out of range](#strips-out-of-range).
+* **SSH access** to the eisy: from a terminal, `ssh admin@eisy.local`. The
+  default password is `admin` unless you changed it.
+* The **Lotus Lantern app closed** on every phone and tablet while you set up.
+  The strip accepts only one Bluetooth connection at a time.
 
-## 0. Test the eisy's Bluetooth first
+---
 
-SSH into the eisy, copy this folder there, close the Lotus Lantern phone app,
-then:
+## Setting it up
 
-```bash
-cd udi-lotuslantern-ble
-sudo python3 tools/eisy_ble_probe.py                          # adapter info + LE scan
-sudo python3 tools/eisy_ble_probe.py --mac BE:60:65:xx:xx:xx --blink
-```
+Six steps, about 15 minutes. Steps 1, 2 and 4 are typed into an SSH session
+on the eisy. The rest happen in eisy-ui.
 
-`--blink` cycles the strip red, green, blue, then off. If it ends with
-**SUCCESS**, use `transport=native` and the `addr_type` it reports. If not,
-send the output back — or use the bridge.
-
-If the adapter isn't found, check `ngctl list` for the HCI node name
-(normally `ubt0hci`; set `hci_node` if it differs). If no `ubt0hci` node is
-listed, **reboot the eisy**. Do not run `service bluetooth restart`: the eisy
-sets Bluetooth up its own way at boot, and FreeBSD's standard script fails on
-it and removes the stack.
-
-If a connection attempt ever gets stuck ("Command disallowed" from
-`hccontrol le_connect`), clear it with
-`sudo python3 tools/eisy_ble_probe.py --cancel`.
-
-### One-time privilege setup
-
-Plugins run as a normal user, not root (`admin` under PG3; eisy-ui may use
-another), but switching LE on (needed after every reboot), scanning and
-cancelling a stuck connection attempt all need root. Once the plugin is
-installed **and running**, run this once from the plugin's folder:
+### Step 1 – Put the files on the eisy
 
 ```bash
-sudo sh tools/install_privileges.sh          # finds the user the plugin runs as
-sudo sh tools/install_privileges.sh --check  # shows that user and the installed rule
+ssh admin@eisy.local
+fetch https://github.com/lcruy/udi-lotuslantern-ble/archive/refs/heads/main.zip
+unzip main.zip
+cd udi-lotuslantern-ble-main
 ```
 
-It installs a sudo rule letting that user run exactly two root-owned programs
-without a password: `/usr/sbin/hccontrol` and
-`/usr/local/libexec/lotuslantern-hci-cancel` (a copy of `tools/hci_cancel.py`).
-Nothing in the node server's own folder runs as root.
-`--remove` undoes it.
+### Step 2 – Check that the eisy can see and control your strip
 
-**Range:** about 30 ft indoors from the eisy's internal adapter, measured on
-a real eisy. Use the bridge (or a USB adapter on an extension cable, set via
-`hci_node`) for strips further away.
-
-## 1. (Optional) Set up the bridge (Raspberry Pi example)
-
-Any Pi with built-in Bluetooth (3B+, 4, 5, Zero 2 W) running Raspberry Pi OS:
+Make sure the strip is powered and the Lotus Lantern app is closed. Then run:
 
 ```bash
-mkdir -p ~/lotus-bridge && cd ~/lotus-bridge
-# copy bridge/lotus_bridge.py here, then:
-python3 -m venv venv
-venv/bin/pip install bleak
-venv/bin/python lotus_bridge.py --port 8765 --token change-me -v
+sudo python3 tools/eisy_ble_probe.py
 ```
 
-Check it from another machine:
+This switches on the eisy's Bluetooth LE and lists every Bluetooth device it
+hears. Your strip is marked with a `*`. Copy its address, which looks like
+`BE:96:4E:00:12:5C`. Then test control:
 
 ```bash
-curl -H 'X-Bridge-Token: change-me' 'http://PI-IP:8765/scan?timeout=8'
+sudo python3 tools/eisy_ble_probe.py --mac BE:96:4E:00:12:5C --blink
 ```
 
-To run it at boot, edit and install `bridge/lotus-bridge.service` (instructions
-at the top of the file).
+The strip should turn on, show red, green and blue, then turn off, and the
+output ends with **SUCCESS** and an `addr_type` (usually `public`). Note the
+`addr_type`; you'll need it in Step 5.
 
-Options: `--idle 60` disconnects a strip after 60 idle seconds so the phone
-app can still connect (0 keeps the link open — fastest, but locks the app
-out). `--token` / `LOTUS_BRIDGE_TOKEN` requires an `X-Bridge-Token` header.
+If your strip isn't listed, or blink fails, see
+[Troubleshooting](#troubleshooting) before going on.
 
-Windows or macOS also work: `pip install bleak`, then run the same script.
+### Step 3 – Install the plugin in eisy-ui
 
-## 2. Install the plugin on the eisy
+The plugin isn't in the Universal Devices store yet, so you install it as a
+**local plugin**:
 
-Universal Devices now runs plugins in **eisy-ui** (https://eisy.local →
-Plugins). PG3x is no longer maintained, and the Java Admin Console's support
-ended on December 15, 2026. Until this plugin is in the store, install it as a
-local plugin:
+1. Open https://eisy.local and go to **Plugins**.
+2. Create an entry in the **local store**, pointing it at the folder from
+   Step 1, then install that entry into a free slot. The local store is
+   eisy-ui's developer mode; the plugin's details are in `server.json` in
+   that folder.
+3. Start the plugin. A **Lotus Lantern** node appears in eisy-ui.
 
-1. Copy this folder to the eisy (e.g. `/home/admin/udi-lotuslantern-ble`), or
-   use https://github.com/lcruy/udi-lotuslantern-ble.
-2. In eisy-ui, create a **local store** entry for it (the local store is in
-   developer mode) and install it into a free slot. eisy-ui installs plugins
-   under `/var/eisyui/ns/`.
-3. With the plugin running, over SSH from its folder under `/var/eisyui/ns/`:
-   `sudo sh tools/install_privileges.sh` (see above). Then restart the plugin.
-4. Open the plugin's **Configuration** page (custom parameters). With
-   `transport=native` there is nothing else to set (`hci_node`, `addr_type`
-   only if the probe said so). With `transport=bridge`, set `bridge_url` and
-   `bridge_token`.
-5. Press **Discover Strips** on the *Lotus Lantern* node in eisy-ui, or add a
-   parameter `BE:60:65:xx:xx:xx` = `Strip name`.
+eisy-ui installs plugins under `/var/eisyui/ns/`, in a folder for the slot.
 
-### Moving from PG3 to eisy-ui
+### Step 4 – Give the plugin permission to use Bluetooth (one time)
 
-eisy-ui's **Migrate from PG3** does not move developer-mode (local) plugins,
-so for this one:
+Plugins run as a normal user, but switching Bluetooth LE on (needed after
+every reboot) and scanning need administrator rights. With the plugin
+running, go to the plugin's installed folder over SSH and run:
 
-1. Note your custom parameters in PG3 (strip MACs, `addr_type`, scenes).
-2. Install it in eisy-ui as above, **into the same slot**, so IoX programs and
-   scenes that use the strip nodes keep working, and enter the parameters.
-3. Re-run `sudo sh tools/install_privileges.sh` from the new folder: eisy-ui
-   may run plugins as a different user than PG3 did. `--check` confirms it.
-4. Stop or remove the PG3 copy. Two copies would fight over the same strip.
+```bash
+cd /var/eisyui/ns/<your plugin's folder>
+sudo sh tools/install_privileges.sh
+```
 
-The plugin itself needs no changes: eisy-ui runs PG3 plugins unchanged.
+The script finds the user the plugin runs as and allows that user, and only
+that user, to run two programs as administrator: FreeBSD's Bluetooth tool
+`hccontrol` and a small helper that clears stuck connections. Nothing else
+gets extra rights. It should end with `OK: … can now run hccontrol …`.
+Then **restart the plugin** in eisy-ui.
 
-Close the Lotus Lantern phone app first — the controllers accept one Bluetooth
-connection at a time.
+To see what's set up later, run `sudo sh tools/install_privileges.sh --check`.
+To undo it, run `--remove`.
 
-## Nodes
+### Step 5 – Add your strip
 
-**Lotus Lantern** (controller) — Online, Strips (count), Bridge
-Radio (eisy Bluetooth / bridge Online / Unreachable / Not configured / Local). Commands: Discover Strips,
-All On, All Off, Query.
+On the plugin's **Configuration** page in eisy-ui, under custom parameters:
 
-**Lotus LED Strip** — one per strip.
+1. Set `addr_type` to the value Step 2 printed (usually `public`).
+2. Add a parameter whose **key is the strip's address** and whose **value is
+   a name**, for example `BE:96:4E:00:12:5C` = `Kitchen Strip`.
+3. Save. A node with that name appears under **Lotus Lantern**.
 
-| Status | Meaning |
+You can also press **Discover Strips** on the Lotus Lantern node. It adds
+every strip it hears.
+
+### Step 6 – Try it
+
+Open the strip's node in eisy-ui and try **On**, **Off**, **Set Color Preset**
+and **Set Effect**. After each command **Link** should read **OK**.
+
+---
+
+## Using it
+
+### The strip's status
+
+| Status | What it shows |
 |---|---|
-| Status | 0–100 % (0 when off) — behaves like a dimmer in scenes |
-| Red / Green / Blue | Last solid colour |
-| Effect | Solid Color, a firmware effect, an eisy effect, a transition, or Music |
-| Effect Speed | 0–100 % (firmware and eisy effects) |
-| Brightness | Level used by a plain *On* |
-| Link | OK / Error for the last command |
-| Scene | The scene last applied (None once you change colour by hand) |
-| Microphone / Mic Sensitivity | Music-mode setting |
+| Status | 0–100 % (0 when off) |
+| Brightness | The level a plain **On** uses |
+| Red / Green / Blue | The last solid colour |
+| Effect | Solid Color, an effect, a timed change, or Music |
+| Effect Speed | 0–100 % |
+| Scene | The last scene applied (None after you change colour by hand) |
+| Microphone / Mic Sensitivity | Music-mode settings |
+| Link | **OK** if the last command reached the strip, **Error** if not |
 
-### Colour and brightness
+The strip can't report what it's doing, so the node shows what it last sent.
+If someone changes the strip with its IR remote or the phone app, the node
+won't know. **Resend State** puts the strip back to what the node shows.
 
-On (optional level), Off, Fast On/Off, Brighten, Dim, Set Brightness, Set
-Color (R, G, B), Set Color Preset (12 colours), Set White Temperature
-(1500–9000 K).
+### Commands
 
-### Effects (Set Effect)
+| Command | What it does |
+|---|---|
+| On / Off / Fast On / Fast Off | On takes an optional level |
+| Brighten / Dim / Set Brightness | In steps of 10 %, or to a level |
+| Set Color | Any colour as red, green, blue (0–255) |
+| Set Color Preset | Red, Orange, Yellow, Green, Cyan, Blue, Purple, Magenta, Pink, Warm White, White, Cool White |
+| Set White Temperature | 1500 K (candle) to 9000 K (cool daylight) |
+| Set Effect / Set Effect Speed | Pick an effect; speed 0–100 % |
+| Set Scene | One of 18 scenes, or User Scene 1–8 |
+| Sunrise (minutes) | Deep orange at 1 % up to daylight at 100 %. A wake-up light |
+| Sunset (minutes) | Warms and dims to off |
+| Sleep Timer (minutes) | Keeps the colour, dims to off. The next On is back at your normal brightness |
+| Notify Flash | Flash a colour 1–20 times, then restore what was showing |
+| Music Mode (strip mic) | Off, Classic, Soft, Dynamic or Disco, plus Mic Sensitivity |
+| Fix Colour Wiring | For strips where colours come out swapped. Saved in the strip |
+| Resend State | Push the node's settings back to the strip |
 
-* **29 firmware effects** (jumps, cross-fades, gradual changes, strobes). The
-  strip runs them itself; nothing else is needed once set.
-* **12 eisy effects**: Breathe, Smooth Rainbow, Colour Wave, Fireplace, Candlelight, Aurora, Ocean, Meteor, Comet, Police Lights, Storm, Two-Colour Fade. The node server works these
-  out and streams them to the strip ~10 times a second, so they keep the
-  Bluetooth link busy (the phone app can't connect meanwhile) and stop if the
-  strip drops out of range. They follow Brightness and Effect Speed live, and
-  come back after Off/On or a node server restart. `effect_fps` (2–20) trades
-  smoothness against radio traffic.
+The **Lotus Lantern** node has **Discover Strips**, **All On** and **All Off**.
 
-### Scenes (Set Scene)
+### Two kinds of effects
 
-One command sets brightness plus colour, white or an effect. Built in:
-Bright White, Daylight, Reading, Warm Evening, Movie, Focus, Night Light, Relax, Chill, Romance, Party, Gaming, Fireplace, Candlelight, Aurora, Ocean, Christmas, Halloween.
+* **Built-in effects** (the first 29 in the list) run inside the strip. Once
+  set, the strip keeps going on its own.
+* **eisy effects** (marked "(eisy)") are played by the eisy, which sends a
+  new colour about 10 times a second. While one runs the phone app can't
+  connect, and the effect stops if the strip goes out of range. They follow
+  Brightness and Effect Speed as you change them, and they come back after
+  Off/On or a plugin restart.
 
-**User Scene 1–8** come from the `scene1`…`scene8` custom parameters:
+Changing colour, effect or scene stops whatever was running. Setting
+Brightness by hand also cancels a Sunrise, Sunset or Sleep Timer.
+
+### Scenes
+
+Built-in scenes: Bright White, Daylight, Reading, Warm Evening, Movie, Focus,
+Night Light, Relax, Chill, Romance, Party, Gaming, Fireplace, Candlelight,
+Aurora, Ocean, Christmas and Halloween.
+
+**Your own scenes:** fill in `scene1` … `scene8` on the Configuration page.
+Each is a list of `key=value` pairs separated by `;`:
 
 ```
 scene1 = kelvin=2700; brightness=35
@@ -208,63 +214,189 @@ scene4 = firmware=jump_7_color; speed=60; brightness=100
 scene5 = effect=twocolor; color=#FF0000; color2=#00C800; speed=40
 ```
 
-Keys: `color`, `color2` (#RRGGBB or R,G,B), `kelvin`, `brightness`, `speed`,
-`effect` (breathe, rainbow, wave, fire, candle, aurora, ocean, meteor, comet, police, storm, twocolor), `firmware` (any firmware effect
-name, e.g. `fade_purple`). A mistake shows as a notice on the plugin's page.
+| Key | Values |
+|---|---|
+| `brightness` | 1–100 |
+| `color`, `color2` | `#RRGGBB` or `R,G,B` |
+| `kelvin` | 1500–9000 |
+| `effect` | breathe, rainbow, wave, fire, candle, aurora, ocean, meteor, comet, police, storm, twocolor |
+| `firmware` | a built-in effect name, e.g. `fade_purple`, `jump_7_color`, `strobe_7_color` |
+| `speed` | 0–100 |
 
-### Transitions and alerts
+Use only one of `effect`, `firmware` or `kelvin` per scene. If a scene has a
+mistake, a notice on the plugin's page says what's wrong. Then use
+**Set Scene → User Scene 1** and so on.
 
-* **Sunrise (minutes)** — deep orange at 1 % up to daylight at 100 %; a wake-up light.
-* **Sunset (minutes)** — current brightness down to a dim ember, then off.
-* **Sleep Timer (minutes)** — keep the colour, dim to nothing, then off.
-  Brightness is left at its old value so the next On is normal.
-* **Notify Flash (colour, flashes)** — flash, then put back exactly what was
-  showing, effect included. Good for doorbells and alarms in IoX programs.
+### Ideas for programs
 
-Changing colour, effect or scene cancels a transition; so does setting
-Brightness by hand.
+* **Wake-up light:** at 6:30 on weekdays, *Sunrise 20*.
+* **Bedtime:** at 22:30, *Sleep Timer 30*.
+* **Doorbell:** when the doorbell rings, *Notify Flash* Blue, 3 flashes.
+* **After a power cut:** when the eisy starts up, *Resend State*.
 
-### Strip hardware
+---
 
-* **Music Mode (strip mic)** — Off / Classic / Soft / Dynamic / Disco, plus
-  Mic Sensitivity. Uses the controller's own microphone, if it has one.
-* **Fix Colour Wiring** — if red shows as green etc., pick the order that
-  matches (RGB, RBG, GRB, GBR, BRG, BGR). Saved inside the strip.
-* **Resend State** — push what the node shows back to the strip.
+## Settings
 
-**State is a shadow.** The strip firmware does not report back (as far as
-we know — `tools/eisy_ble_probe.py --mac … --query` tests whether yours
-does), so the node shows what it last delivered successfully. A change made
-from the IR remote or the phone app is invisible; *Resend State* puts the
-strip back to what the node shows (handy in a program after a power cut).
+On the plugin's Configuration page (custom parameters):
 
-## Tests
+| Setting | Default | Meaning |
+|---|---|---|
+| *strip address* | — | Key = the strip's address, value = its name. One per strip |
+| `addr_type` | `auto` | `public` or `random`; Step 2 tells you which |
+| `transport` | `native` | `native` = the eisy's Bluetooth; `bridge` = a Raspberry Pi relay |
+| `hci_node` | `ubt0hci` | The eisy's Bluetooth adapter. Change only for a second, USB adapter |
+| `scan_seconds` | `8` | How long Discover Strips listens |
+| `auto_add` | `true` | `false` lists found strips in a notice instead of adding them |
+| `effect_fps` | `10` | Frames per second for eisy effects (2–20). Lower is gentler on the radio |
+| `scene1` … `scene8` | empty | Your own scenes |
+| `bridge_url`, `bridge_token` | — | Only for `transport=bridge` |
+
+---
+
+## Troubleshooting
+
+**Link shows Error, or nothing happens**
+* Close the Lotus Lantern app on every phone and tablet. The strip takes one
+  connection at a time.
+* Check the strip has power.
+* Move it closer. About 30 ft indoors is the limit for the eisy's built-in
+  Bluetooth.
+
+**A notice says "Could not switch on Bluetooth LE" or mentions permission**
+* Do Step 4 again with the plugin running. Run
+  `sudo sh tools/install_privileges.sh --check` to see which user the plugin
+  runs as and whether the rule matches.
+
+**The probe doesn't list your strip**
+* Check that it's powered and close, and that the app is closed.
+* Run the probe again. It also lists devices without names, so the strip may
+  appear with only its address.
+
+**Blink says "did not answer"**
+* The strip is probably out of range. Bring it within a few feet of the eisy
+  to confirm, then find a spot in between.
+
+**"Command disallowed" from `hccontrol`**
+* A connection attempt is stuck. Clear it with
+  `sudo python3 tools/eisy_ble_probe.py --cancel`.
+
+**`ngctl list` shows no `ubt0hci`, or the probe says the Bluetooth stack is
+missing**
+* **Reboot the eisy.** Don't run `service bluetooth restart`: the eisy sets up
+  Bluetooth its own way at boot, and that command removes it until the next
+  reboot.
+
+**The colours are wrong (red shows as green, etc.)**
+* Use **Fix Colour Wiring** and try the orders until **Set Color Preset → Red**
+  shows red.
+
+**An eisy effect stopped by itself**
+* After 3 failed frames in a row the effect stops and Link shows Error.
+  That's usually range or the phone app. Fix the cause, then pick the effect
+  again or use **Resend State**.
+
+---
+
+## Moving from PG3 to eisy-ui
+
+If you installed an earlier version under PG3: Universal Devices no longer
+maintains PG3x, and eisy-ui's **Migrate from PG3** doesn't move local
+(developer) plugins. Do it by hand:
+
+1. Write down your custom parameters in PG3: strip addresses and names,
+   `addr_type`, and any scenes.
+2. Install the plugin in eisy-ui (Step 3) **into the same slot**, so programs
+   and scenes that use the strip nodes keep working. Enter the parameters.
+3. Do Step 4 again from the new folder. eisy-ui may run plugins as a
+   different user than PG3 did.
+4. Stop and remove the PG3 copy. Two copies would fight over the strip.
+
+---
+
+## Strips out of range
+
+For strips beyond the eisy's reach, either:
+
+* **Add a USB Bluetooth adapter** on an extension cable and set `hci_node` to
+  it (usually `ubt1hci`). It must show up in `ngctl list`; not every adapter
+  works on FreeBSD.
+* **Use the bridge:** a small program for a Raspberry Pi near the strips. The
+  eisy sends it commands over your network.
+
+Setting up the bridge on any Pi with built-in Bluetooth (3B+, 4, 5, Zero 2 W)
+running Raspberry Pi OS:
+
+```bash
+mkdir -p ~/lotus-bridge && cd ~/lotus-bridge
+# copy bridge/lotus_bridge.py here, then:
+python3 -m venv venv
+venv/bin/pip install bleak
+venv/bin/python lotus_bridge.py --port 8765 --token change-me -v
+```
+
+Check it from another computer:
+`curl -H 'X-Bridge-Token: change-me' 'http://PI-IP:8765/scan?timeout=8'`.
+To start it at boot, edit and install `bridge/lotus-bridge.service`; the
+instructions are at the top of that file. Then set `transport=bridge`,
+`bridge_url=http://PI-IP:8765` and `bridge_token=change-me` in the plugin.
+
+Today one plugin uses one transport for all its strips.
+
+---
+
+## How it works
+
+Each command becomes a 9-byte message that the plugin writes to the strip
+over Bluetooth LE. The message formats come from
+[lotus-led-python](https://github.com/AlexMelanFromRingo/lotus-led-python)
+(MIT), whose `protocol.py` is included unchanged in `lotus_led/`.
+
+The usual Python Bluetooth library (`bleak`) doesn't run on FreeBSD, which is
+what the eisy runs. FreeBSD's own Bluetooth stack can still scan and connect
+to LE devices, so `transports/freebsd_ble.py` adds a small client that finds
+the strip's control channel and writes to it. It's been tested on an eisy
+with FreeBSD 14.3 and its built-in Intel Bluetooth 5.2 adapter.
+
+The strip doesn't report its state back (as far as we know). To test whether
+yours does, run
+`sudo python3 tools/eisy_ble_probe.py --mac <address> --no-scan --query` and
+open an issue with the output.
+
+## For developers
 
 ```bash
 for t in tests/test_*.py; do python3 $t; done
 ```
 
-All offline: a stand-in for `udi_interface`, fake transports, a simulated
-BLEDOM GATT server for the native client, every effect and scene, and a check
-that the IoX profile matches the code.
+The tests run offline. They use a stand-in for `udi_interface`, fake
+transports, a simulated strip for the Bluetooth client, every effect and
+scene, and a check that the eisy-ui profile matches the code.
 
-## Other open-source software for these strips
+| Folder | Contents |
+|---|---|
+| `nodes/` | The Lotus Lantern and strip nodes, effects and scenes |
+| `transports/` | Native eisy Bluetooth, the bridge client, and Linux (`local`) |
+| `lotus_led/` | Message formats from lotus-led-python |
+| `profile/` | Node definitions and names shown in eisy-ui |
+| `tools/` | The probe, the permission script and the cancel helper |
+| `bridge/` | The Raspberry Pi bridge |
 
-Reviewed for this node server:
+## Other open-source projects for these strips
 
 * [lotus-led-python](https://github.com/AlexMelanFromRingo/lotus-led-python)
-  and its Rust twin [lotus-led](https://github.com/AlexMelanFromRingo/lotus-led) —
-  the frame tables (vendored), and the ideas behind breathe, rainbow, wave,
-  fire, meteor, comet, sunrise/sunset, sleep timer, flash and the default
-  scenes. Their audio sync, Ambilight, app/game detection and CPU heatmap
-  need a PC's sound card, screen or processes, so they don't apply on an eisy.
-* [elkbledom](https://github.com/dave-code-ruiz/elkbledom) (Home Assistant) —
-  per-model command tables for other ELK/MELK/LEDBLE variants, eight mic
-  effects, a state query some models answer, and on-device timers. Its effect
-  table matches ours. The state query is what `--query` tests.
-* [FergusInLondon/ELK-BLEDOM](https://github.com/FergusInLondon/ELK-BLEDOM) —
-  protocol notes from the vendor app (17 parameter types, 15 commands).
+  and its Rust twin [lotus-led](https://github.com/AlexMelanFromRingo/lotus-led).
+  This plugin uses its message formats, and its software modes inspired the
+  eisy effects and default scenes.
+* [elkbledom](https://github.com/dave-code-ruiz/elkbledom) for Home Assistant,
+  with tables for many other ELK, MELK and LEDBLE models.
+* [FergusInLondon/ELK-BLEDOM](https://github.com/FergusInLondon/ELK-BLEDOM),
+  protocol notes taken from the vendor app.
 * [ELK-BLEDOM-bluetooth-led-strip-controller](https://github.com/TheSylex/ELK-BLEDOM-bluetooth-led-strip-controller)
-  (Rust) and [DynamicLedStrips](https://github.com/lilgallon/DynamicLedStrips)
-  (C#, screen/bass reactive) — nothing new beyond the above.
+  (Rust) and [DynamicLedStrips](https://github.com/lilgallon/DynamicLedStrips) (C#).
 * Homebridge / HomeKit: `@cagdaskemik/homekit-bledom`.
+
+## License
+
+MIT. See `LICENSE`. `lotus_led/protocol.py` is © Alex Melan, MIT; see
+`lotus_led/LICENSE`.
