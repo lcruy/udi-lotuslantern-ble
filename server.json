@@ -1,6 +1,6 @@
 {
     "name": "udi-lotuslantern-ble",
-    "docs": "https://github.com/YOUR-GITHUB/udi-lotuslantern-ble",
+    "docs": "https://github.com/lcruy/udi-lotuslantern-ble",
     "type": "python3",
     "executable": "udi-lotuslantern-ble.py",
     "install": "install.sh",
@@ -34,7 +34,7 @@
             "author": "lcruywagen",
             "version": "0.1.0",
             "date": "October 2026",
-            "source": "https://github.com/YOUR-GITHUB/udi-lotuslantern-ble",
+            "source": "https://github.com/lcruy/udi-lotuslantern-ble",
             "license": "MIT"
         },
         {
