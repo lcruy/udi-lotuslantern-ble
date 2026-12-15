@@ -1,6 +1,6 @@
 """The IoX profile (nodedefs, editors, NLS) must match the node classes exactly.
 
-A mismatch does not crash anything -- the admin console just shows blank
+A mismatch does not crash anything -- eisy-ui just shows blank
 names or drops commands -- so it is worth catching here.
 """
 

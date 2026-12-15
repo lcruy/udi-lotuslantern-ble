@@ -88,7 +88,7 @@ class _Worker:
 
     A job has a *kind*. If a newer job of the same kind is already queued when
     an older one comes up, the older one is dropped -- dragging a slider in
-    the admin console then sends the final value, not every step on the way.
+    eisy-ui then sends the final value, not every step on the way.
     """
 
     def __init__(self, name: str):

@@ -402,8 +402,18 @@ class AttLink:
 HCCONTROL = "/usr/sbin/hccontrol"
 #: Root-owned copy of tools/hci_cancel.py, put there by tools/install_privileges.sh.
 CANCEL_HELPER = "/usr/local/libexec/lotuslantern-hci-cancel"
-PRIVILEGE_HINT = ("run 'sudo sh tools/install_privileges.sh' once on the eisy "
-                  "so the node server may use hccontrol")
+def _privilege_hint() -> str:
+    """Name the user this plugin runs as: under eisy-ui it may not be admin."""
+    try:
+        import pwd
+        user = pwd.getpwuid(os.geteuid()).pw_name
+    except (ImportError, KeyError):
+        user = "admin"
+    return (f"run 'sudo sh tools/install_privileges.sh {user}' once on the eisy, from the "
+            f"plugin's folder, so the plugin (running as {user}) may use hccontrol")
+
+
+PRIVILEGE_HINT = _privilege_hint()
 
 
 def _sudo() -> Optional[str]:

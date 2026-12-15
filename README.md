@@ -1,6 +1,6 @@
-# udi-lotuslantern-ble — Lotus Lantern node server for eisy (PG3x)
+# udi-lotuslantern-ble — Lotus Lantern plugin for eisy (eisy-ui / PG3x)
 
-Version 0.1.0
+Version 0.1.1
 
 Control **BLEDOM / ELK-BLEDOM** Bluetooth LED strips — the ones set up with the
 **Lotus Lantern** phone app — from an eisy or Polisy: on/off, dimming, RGB
@@ -72,15 +72,17 @@ If a connection attempt ever gets stuck ("Command disallowed" from
 
 ### One-time privilege setup
 
-PG3 runs node servers as `admin`, not root, but switching LE on (needed after
-every reboot), scanning and cancelling a stuck connection attempt all need
-root. Run this once:
+Plugins run as a normal user, not root (`admin` under PG3; eisy-ui may use
+another), but switching LE on (needed after every reboot), scanning and
+cancelling a stuck connection attempt all need root. Once the plugin is
+installed **and running**, run this once from the plugin's folder:
 
 ```bash
-sudo sh tools/install_privileges.sh
+sudo sh tools/install_privileges.sh          # finds the user the plugin runs as
+sudo sh tools/install_privileges.sh --check  # shows that user and the installed rule
 ```
 
-It installs a sudo rule letting `admin` run exactly two root-owned programs
+It installs a sudo rule letting that user run exactly two root-owned programs
 without a password: `/usr/sbin/hccontrol` and
 `/usr/local/libexec/lotuslantern-hci-cancel` (a copy of `tools/hci_cancel.py`).
 Nothing in the node server's own folder runs as root.
@@ -117,19 +119,40 @@ out). `--token` / `LOTUS_BRIDGE_TOKEN` requires an `X-Bridge-Token` header.
 
 Windows or macOS also work: `pip install bleak`, then run the same script.
 
-## 2. Install the node server on the eisy
+## 2. Install the plugin on the eisy
 
-Until it is published in the PG3 store, install it as a local node server:
+Universal Devices now runs plugins in **eisy-ui** (https://eisy.local →
+Plugins). PG3x is no longer maintained, and the Java Admin Console's support
+ended on December 15, 2026. Until this plugin is in the store, install it as a
+local plugin:
 
-1. Copy this folder to the eisy (e.g. `/home/admin/udi-lotuslantern-ble`), or push it
-   to a GitHub repo.
-2. Install it in a free slot with PG3x's local / development install option
-   (see the PG3x documentation on the UDI wiki for the current menu path).
-3. Open the node server's **Configuration** page. With `transport=native`
-   there is nothing else to set (`hci_node`, `addr_type` only if the probe
-   said so). With `transport=bridge`, set `bridge_url` and `bridge_token`.
-4. Press **Discover Strips** on the *Lotus Lantern* node in the admin console,
-   or add a parameter `BE:60:65:xx:xx:xx` = `Strip name`.
+1. Copy this folder to the eisy (e.g. `/home/admin/udi-lotuslantern-ble`), or
+   use https://github.com/lcruy/udi-lotuslantern-ble.
+2. In eisy-ui, create a **local store** entry for it (the local store is in
+   developer mode) and install it into a free slot. eisy-ui installs plugins
+   under `/var/eisyui/ns/`.
+3. With the plugin running, over SSH from its folder under `/var/eisyui/ns/`:
+   `sudo sh tools/install_privileges.sh` (see above). Then restart the plugin.
+4. Open the plugin's **Configuration** page (custom parameters). With
+   `transport=native` there is nothing else to set (`hci_node`, `addr_type`
+   only if the probe said so). With `transport=bridge`, set `bridge_url` and
+   `bridge_token`.
+5. Press **Discover Strips** on the *Lotus Lantern* node in eisy-ui, or add a
+   parameter `BE:60:65:xx:xx:xx` = `Strip name`.
+
+### Moving from PG3 to eisy-ui
+
+eisy-ui's **Migrate from PG3** does not move developer-mode (local) plugins,
+so for this one:
+
+1. Note your custom parameters in PG3 (strip MACs, `addr_type`, scenes).
+2. Install it in eisy-ui as above, **into the same slot**, so IoX programs and
+   scenes that use the strip nodes keep working, and enter the parameters.
+3. Re-run `sudo sh tools/install_privileges.sh` from the new folder: eisy-ui
+   may run plugins as a different user than PG3 did. `--check` confirms it.
+4. Stop or remove the PG3 copy. Two copies would fight over the same strip.
+
+The plugin itself needs no changes: eisy-ui runs PG3 plugins unchanged.
 
 Close the Lotus Lantern phone app first — the controllers accept one Bluetooth
 connection at a time.
@@ -187,7 +210,7 @@ scene5 = effect=twocolor; color=#FF0000; color2=#00C800; speed=40
 
 Keys: `color`, `color2` (#RRGGBB or R,G,B), `kelvin`, `brightness`, `speed`,
 `effect` (breathe, rainbow, wave, fire, candle, aurora, ocean, meteor, comet, police, storm, twocolor), `firmware` (any firmware effect
-name, e.g. `fade_purple`). A mistake shows as a notice in PG3.
+name, e.g. `fade_purple`). A mistake shows as a notice on the plugin's page.
 
 ### Transitions and alerts
 

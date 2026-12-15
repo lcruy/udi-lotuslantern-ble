@@ -9,7 +9,7 @@
     "shortPoll": "60",
     "longPoll": "600",
     "logLevel": "INFO",
-    "profile_version": "0.1.0",
+    "profile_version": "0.1.1",
     "customParams": {
         "transport": "native",
         "hci_node": "ubt0hci",
@@ -32,7 +32,7 @@
         {
             "title": "udi-lotuslantern-ble",
             "author": "lcruywagen",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "date": "October 2026",
             "source": "https://github.com/lcruy/udi-lotuslantern-ble",
             "license": "MIT"

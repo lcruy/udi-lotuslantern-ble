@@ -139,8 +139,8 @@ class LotusController(udi_interface.Node):
                     LOGGER.warning("Bluetooth LE setup: %s", problem)
                     self.Notices["le"] = (
                         "Could not switch on Bluetooth LE on the eisy (" + problem + "). "
-                        "One-time fix over SSH, in the node server folder: "
-                        "<b>sudo sh tools/install_privileges.sh</b>, then restart the node server."
+                        "One-time fix over SSH, in the plugin's folder (eisy-ui: under /var/eisyui/ns/), "
+                        "with the plugin running: <b>sudo sh tools/install_privileges.sh</b>, then restart the plugin."
                     )
             except TransportError as exc:
                 self.Notices["transport"] = str(exc)

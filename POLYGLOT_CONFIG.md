@@ -19,18 +19,21 @@ range of the eisy (roughly 10 m indoors). For strips further away, run
 
 ## One-time setup (native)
 
-PG3 runs node servers as `admin`, but switching Bluetooth LE on, scanning and
-clearing a stuck connection need root. Once, over SSH, in the node server
-folder:
+Plugins run as a normal user (`admin` under PG3; eisy-ui may use another),
+but switching Bluetooth LE on, scanning and
+clearing a stuck connection need root. Once, over SSH, from the plugin's
+folder (eisy-ui: under /var/eisyui/ns/), with the plugin running:
 
     sudo sh tools/install_privileges.sh
 
-It lets `admin` run only FreeBSD's `hccontrol` and a small root-owned helper
-without a password. Undo with `sudo sh tools/install_privileges.sh --remove`.
+It finds the user the plugin runs as and lets only that user run FreeBSD's
+`hccontrol` and a small root-owned helper
+without a password. `--check` shows the user and the rule; `--remove` undoes it. Run it again
+after moving the plugin from PG3 to eisy-ui.
 
 ## Adding strips
 
-* Press **Discover Strips** on the Lotus Lantern node in the admin console, or
+* Press **Discover Strips** on the Lotus Lantern node in eisy-ui, or
 * add a parameter whose **key is the strip's MAC address** and whose value is
   its name, e.g. `BE:60:65:12:34:56` = `Kitchen Cabinets`.
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 — 2026-12-15
+
+Ready for eisy-ui plugins. No changes to strip control.
+
+- `tools/install_privileges.sh` now finds the user the running plugin runs
+  as (eisy-ui may not use `admin`), adds `--check` to show that user and the
+  installed rule, and skips the sudo rule if the plugin runs as root.
+- Permission notices name the plugin's actual user.
+- Docs: installing as a local plugin in eisy-ui, moving from PG3 to eisy-ui
+  (same slot, re-run the privilege script), and eisy-ui in place of the
+  retired Admin Console.
+
 ## 0.1.0 — 2026-10-12
 
 New features, after reviewing lotus-led-python, lotus-led (Rust), elkbledom

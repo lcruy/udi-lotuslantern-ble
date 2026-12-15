@@ -8,7 +8,7 @@ import udi_interface
 from nodes import LotusController, LotusStrip
 
 LOGGER = udi_interface.LOGGER
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 if __name__ == "__main__":
     polyglot = None
