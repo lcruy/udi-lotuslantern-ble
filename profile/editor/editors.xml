@@ -21,7 +21,28 @@
         <range uom="100" min="0" max="255" prec="0" />
     </editor>
     <editor id="LMODE">
-        <range uom="25" subset="0-29" nls="MODE" />
+        <range uom="25" subset="0-41" nls="MODE" />
+    </editor>
+    <editor id="LMODEST">
+        <range uom="25" subset="0-41,45-49" nls="MODE" />
+    </editor>
+    <editor id="LSCENE">
+        <range uom="25" subset="1-18,21-28" nls="SCENE" />
+    </editor>
+    <editor id="LSCENEST">
+        <range uom="25" subset="0-18,21-28" nls="SCENE" />
+    </editor>
+    <editor id="LMINUTES">
+        <range uom="45" min="1" max="120" step="1" prec="0" />
+    </editor>
+    <editor id="LFLASHES">
+        <range uom="56" min="1" max="20" step="1" prec="0" />
+    </editor>
+    <editor id="LMIC">
+        <range uom="25" subset="0-4" nls="MIC" />
+    </editor>
+    <editor id="LPINS">
+        <range uom="25" subset="0-5" nls="PINS" />
     </editor>
     <editor id="LPRESET">
         <range uom="25" subset="0-11" nls="PRESET" />

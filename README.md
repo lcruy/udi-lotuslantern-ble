@@ -1,6 +1,6 @@
 # udi-lotuslantern-ble — Lotus Lantern node server for eisy (PG3x)
 
-Version 0.0.4
+Version 0.1.0
 
 Control **BLEDOM / ELK-BLEDOM** Bluetooth LED strips — the ones set up with the
 **Lotus Lantern** phone app — from an eisy or Polisy: on/off, dimming, RGB
@@ -146,37 +146,102 @@ All On, All Off, Query.
 |---|---|
 | Status | 0–100 % (0 when off) — behaves like a dimmer in scenes |
 | Red / Green / Blue | Last solid colour |
-| Effect | Solid Color, or one of the 29 firmware effects |
-| Effect Speed | 0–100 % |
+| Effect | Solid Color, a firmware effect, an eisy effect, a transition, or Music |
+| Effect Speed | 0–100 % (firmware and eisy effects) |
 | Brightness | Level used by a plain *On* |
 | Link | OK / Error for the last command |
+| Scene | The scene last applied (None once you change colour by hand) |
+| Microphone / Mic Sensitivity | Music-mode setting |
 
-Commands: On (optional level), Off, Fast On/Off, Brighten, Dim, Set
-Brightness, Set Color (R, G, B), Set Color Preset, Set White Temperature
-(1500–9000 K), Set Effect, Set Effect Speed, Resend State, Query.
+### Colour and brightness
 
-**State is a shadow.** The strip firmware never reports anything back, so the
-node shows what it last delivered successfully. A change made from the IR
-remote or the phone app is invisible; *Resend State* puts the strip back to
-what the node shows (handy in a program after a power cut).
+On (optional level), Off, Fast On/Off, Brighten, Dim, Set Brightness, Set
+Color (R, G, B), Set Color Preset (12 colours), Set White Temperature
+(1500–9000 K).
+
+### Effects (Set Effect)
+
+* **29 firmware effects** (jumps, cross-fades, gradual changes, strobes). The
+  strip runs them itself; nothing else is needed once set.
+* **12 eisy effects**: Breathe, Smooth Rainbow, Colour Wave, Fireplace, Candlelight, Aurora, Ocean, Meteor, Comet, Police Lights, Storm, Two-Colour Fade. The node server works these
+  out and streams them to the strip ~10 times a second, so they keep the
+  Bluetooth link busy (the phone app can't connect meanwhile) and stop if the
+  strip drops out of range. They follow Brightness and Effect Speed live, and
+  come back after Off/On or a node server restart. `effect_fps` (2–20) trades
+  smoothness against radio traffic.
+
+### Scenes (Set Scene)
+
+One command sets brightness plus colour, white or an effect. Built in:
+Bright White, Daylight, Reading, Warm Evening, Movie, Focus, Night Light, Relax, Chill, Romance, Party, Gaming, Fireplace, Candlelight, Aurora, Ocean, Christmas, Halloween.
+
+**User Scene 1–8** come from the `scene1`…`scene8` custom parameters:
+
+```
+scene1 = kelvin=2700; brightness=35
+scene2 = effect=fire; brightness=70; speed=40
+scene3 = color=#FF8800; brightness=50
+scene4 = firmware=jump_7_color; speed=60; brightness=100
+scene5 = effect=twocolor; color=#FF0000; color2=#00C800; speed=40
+```
+
+Keys: `color`, `color2` (#RRGGBB or R,G,B), `kelvin`, `brightness`, `speed`,
+`effect` (breathe, rainbow, wave, fire, candle, aurora, ocean, meteor, comet, police, storm, twocolor), `firmware` (any firmware effect
+name, e.g. `fade_purple`). A mistake shows as a notice in PG3.
+
+### Transitions and alerts
+
+* **Sunrise (minutes)** — deep orange at 1 % up to daylight at 100 %; a wake-up light.
+* **Sunset (minutes)** — current brightness down to a dim ember, then off.
+* **Sleep Timer (minutes)** — keep the colour, dim to nothing, then off.
+  Brightness is left at its old value so the next On is normal.
+* **Notify Flash (colour, flashes)** — flash, then put back exactly what was
+  showing, effect included. Good for doorbells and alarms in IoX programs.
+
+Changing colour, effect or scene cancels a transition; so does setting
+Brightness by hand.
+
+### Strip hardware
+
+* **Music Mode (strip mic)** — Off / Classic / Soft / Dynamic / Disco, plus
+  Mic Sensitivity. Uses the controller's own microphone, if it has one.
+* **Fix Colour Wiring** — if red shows as green etc., pick the order that
+  matches (RGB, RBG, GRB, GBR, BRG, BGR). Saved inside the strip.
+* **Resend State** — push what the node shows back to the strip.
+
+**State is a shadow.** The strip firmware does not report back (as far as
+we know — `tools/eisy_ble_probe.py --mac … --query` tests whether yours
+does), so the node shows what it last delivered successfully. A change made
+from the IR remote or the phone app is invisible; *Resend State* puts the
+strip back to what the node shows (handy in a program after a power cut).
 
 ## Tests
 
 ```bash
-python3 tests/test_nodeserver.py
+for t in tests/test_*.py; do python3 $t; done
 ```
 
-```bash
-python3 tests/test_freebsd_ble.py
-```
-
-Both run offline: the first against a stand-in for `udi_interface`, a fake
-transport and an HTTP round trip through the bridge; the second runs the
-native GATT client against a simulated BLEDOM GATT server.
+All offline: a stand-in for `udi_interface`, fake transports, a simulated
+BLEDOM GATT server for the native client, every effect and scene, and a check
+that the IoX profile matches the code.
 
 ## Other open-source software for these strips
 
+Reviewed for this node server:
+
 * [lotus-led-python](https://github.com/AlexMelanFromRingo/lotus-led-python)
-  and its Rust twin `lotus-led` — desktop control, audio sync, ambilight.
-* Home Assistant: the `elkbledom` custom integration (HACS).
+  and its Rust twin [lotus-led](https://github.com/AlexMelanFromRingo/lotus-led) —
+  the frame tables (vendored), and the ideas behind breathe, rainbow, wave,
+  fire, meteor, comet, sunrise/sunset, sleep timer, flash and the default
+  scenes. Their audio sync, Ambilight, app/game detection and CPU heatmap
+  need a PC's sound card, screen or processes, so they don't apply on an eisy.
+* [elkbledom](https://github.com/dave-code-ruiz/elkbledom) (Home Assistant) —
+  per-model command tables for other ELK/MELK/LEDBLE variants, eight mic
+  effects, a state query some models answer, and on-device timers. Its effect
+  table matches ours. The state query is what `--query` tests.
+* [FergusInLondon/ELK-BLEDOM](https://github.com/FergusInLondon/ELK-BLEDOM) —
+  protocol notes from the vendor app (17 parameter types, 15 commands).
+* [ELK-BLEDOM-bluetooth-led-strip-controller](https://github.com/TheSylex/ELK-BLEDOM-bluetooth-led-strip-controller)
+  (Rust) and [DynamicLedStrips](https://github.com/lilgallon/DynamicLedStrips)
+  (C#, screen/bass reactive) — nothing new beyond the above.
 * Homebridge / HomeKit: `@cagdaskemik/homekit-bledom`.

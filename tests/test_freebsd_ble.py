@@ -233,6 +233,57 @@ def test_non_root_uses_sudo_and_helper():
         os.geteuid, fb._sudo, fb.subprocess.run, fb.os.path.exists = real
 
 
+def _gatt_with_notify(sock):
+    """Fake strip with FFF3 (write+read), FFF4 (notify) + CCCD, answering the query."""
+    chars = [(0x0A, 0x0E, 0x0B, 0xFFF3), (0x0C, 0x10, 0x0D, 0xFFF4)]
+    notify_on = False
+    while True:
+        try:
+            pdu = sock.recv(512)
+        except OSError:
+            return
+        if not pdu:
+            return
+        op = pdu[0]
+        if op == 0x08:
+            start = struct.unpack("<H", pdu[1:3])[0]
+            page = [c for c in chars if c[0] >= start]
+            if not page:
+                sock.send(bytes([0x01, 0x08]) + struct.pack("<H", start) + b"\x0a")
+            else:
+                sock.send(bytes([0x09, 7]) + b"".join(struct.pack("<HBHH", *c) for c in page))
+        elif op == 0x0A:
+            sock.send(b"\x0b" + b"ELKP10Y60H_OLSMN_V02")
+        elif op == 0x04:
+            sock.send(bytes([0x05, 0x01]) + struct.pack("<HH", 0x0E, 0x2902))
+        elif op == 0x12:
+            notify_on = struct.unpack("<HH", pdu[1:5]) == (0x0E, 1)
+            sock.send(b"\x13")
+        elif op == 0x52 and notify_on and pdu[3:7] == bytes([0x7E, 0x00, 0x01, 0xFA]):
+            sock.send(b"\x1b\x0d\x00" + bytes([0x7E, 0x00, 0x01, 0x23, 255, 40, 0, 80, 0xEF]))
+
+
+def test_query_experiment_pieces():
+    import threading as _th
+    from transports.freebsd_ble import AttLink
+    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    _th.Thread(target=_gatt_with_notify, args=(b,), daemon=True).start()
+    link = AttLink(MAC, BDADDR_LE_PUBLIC)
+    link.fd = a.detach()
+    chars = link.discover_characteristics()
+    assert [c[3] for c in chars] == [0xFFF3, 0xFFF4]
+    assert link.discover_write_handle() == 0x0B
+    assert link.read(0x0B) == b"ELKP10Y60H_OLSMN_V02"
+    cccd = link.find_cccd(0x0D, 0xFFFF)
+    assert cccd == 0x0E
+    link.enable_notifications(cccd)
+    link.write_frames([bytes([0x7E, 0, 0x01, 0xFA, 0, 0, 0, 0, 0xEF])])
+    got = link.listen(1.0)
+    assert got and got[0][2:6] == bytes([0x7E, 0x00, 0x01, 0x23])
+    link.close()
+    b.close()
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

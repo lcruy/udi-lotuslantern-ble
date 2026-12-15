@@ -14,6 +14,8 @@ range of the eisy (roughly 10 m indoors). For strips further away, run
 | `bridge_token` | Must match the bridge's `--token` / `LOTUS_BRIDGE_TOKEN`. Leave blank if the bridge has none. |
 | `scan_seconds` | How long **Discover Strips** listens for (default 8) |
 | `auto_add` | `true` adds every strip found; `false` lists them in a notice instead |
+| `effect_fps` | Frames per second for eisy effects, 2–20 (default 10) |
+| `scene1` … `scene8` | User Scene 1–8, e.g. `effect=fire; brightness=70; speed=40` |
 
 ## One-time setup (native)
 
@@ -32,6 +34,20 @@ without a password. Undo with `sudo sh tools/install_privileges.sh --remove`.
 * add a parameter whose **key is the strip's MAC address** and whose value is
   its name, e.g. `BE:60:65:12:34:56` = `Kitchen Cabinets`.
 
+## User scenes
+
+Each `sceneN` is `key=value` pairs separated by `;`:
+
+    scene1 = kelvin=2700; brightness=35
+    scene2 = effect=fire; brightness=70; speed=40
+    scene3 = color=#FF8800; brightness=50
+    scene4 = firmware=jump_7_color; speed=60
+
+Keys: `color`, `color2`, `kelvin`, `brightness`, `speed`, `effect`
+(breathe, rainbow, wave, fire, candle, aurora, ocean, meteor, comet, police,
+storm, twocolor) and `firmware` (e.g. fade_purple, strobe_7_color). Use one of
+`effect`, `firmware` or `kelvin` per scene.
+
 ## Things to know
 
 * **Close the Lotus Lantern phone app.** The controller accepts one Bluetooth
@@ -42,5 +58,8 @@ without a password. Undo with `sudo sh tools/install_privileges.sh --remove`.
 * The strip never reports its state. The node shows what was last delivered;
   if someone uses the remote or the app, run **Resend State** (or a program)
   to put it back.
+* **eisy effects** (marked "(eisy)" in Set Effect) are streamed from the eisy
+  and keep the Bluetooth link busy while they run; firmware effects run in
+  the strip by themselves.
 * **Link = Error** means the last command did not arrive — check range,
   power, and that the phone app is closed.

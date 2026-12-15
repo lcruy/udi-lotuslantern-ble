@@ -62,8 +62,16 @@ ATT_WRITE_CMD = 0x52
 ATT_HANDLE_VALUE_NTF = 0x1B
 ATT_HANDLE_VALUE_IND = 0x1D
 ATT_HANDLE_VALUE_CFM = 0x1E
+ATT_FIND_INFO_REQ = 0x04
+ATT_FIND_INFO_RSP = 0x05
+ATT_READ_REQ = 0x0A
+ATT_READ_RSP = 0x0B
+ATT_WRITE_REQ = 0x12
+ATT_WRITE_RSP = 0x13
 ATT_ERR_ATTRIBUTE_NOT_FOUND = 0x0A
 GATT_CHARACTERISTIC_DECL = 0x2803
+GATT_CCCD = 0x2902
+NOTIFY_UUID16 = 0xFFF4
 
 WRITE_UUID16 = 0xFFF3
 MIN_FRAME_INTERVAL = 0.05     # the firmware drops frames above ~20/s
@@ -197,6 +205,7 @@ class AttLink:
         self.write_handle: Optional[int] = None
         self.last_write = 0.0
         self.last_used = time.monotonic()
+        self.notifications: List[bytes] = []  # (handle LE16 + value) of 0x1B PDUs seen
 
     # -- connection ----------------------------------------------------------
 
@@ -293,11 +302,15 @@ class AttLink:
             if op == ATT_MTU_REQ:              # peer asks: keep the default 23
                 self._send(struct.pack("<BH", ATT_MTU_RSP, 23))
             elif op == ATT_HANDLE_VALUE_IND:
+                self.notifications.append(data[1:])
                 self._send(bytes([ATT_HANDLE_VALUE_CFM]))
-            # notifications and anything else: ignore
+            elif op == ATT_HANDLE_VALUE_NTF:
+                self.notifications.append(data[1:])
+            # anything else: ignore
 
-    def discover_write_handle(self) -> int:
-        """Walk the characteristic declarations and return FFF3's value handle."""
+    def discover_characteristics(self) -> List[Tuple[int, int, int, Optional[int]]]:
+        """All characteristic declarations: (decl_handle, properties, value_handle, uuid16)."""
+        found = []
         start = 0x0001
         while start <= 0xFFFF:
             rsp = self._request(
@@ -311,12 +324,66 @@ class AttLink:
             entries = parse_read_by_type(rsp)
             if not entries:
                 break
-            for handle, _props, value_handle, uuid in entries:
-                if uuid16_of(uuid) == WRITE_UUID16:
-                    self.write_handle = value_handle
-                    return value_handle
+            found += [(h, props, vh, uuid16_of(u)) for h, props, vh, u in entries]
             start = entries[-1][0] + 1
+        return found
+
+    def discover_write_handle(self) -> int:
+        """Return FFF3's value handle."""
+        for _h, _props, value_handle, uuid in self.discover_characteristics():
+            if uuid == WRITE_UUID16:
+                self.write_handle = value_handle
+                return value_handle
         raise TransportError(f"{self.mac} has no FFF3 characteristic -- not a BLEDOM strip?")
+
+    def read(self, handle: int) -> bytes:
+        rsp = self._request(struct.pack("<BH", ATT_READ_REQ, handle), ATT_READ_RSP)
+        if rsp[0] == ATT_ERROR_RSP:
+            raise TransportError(f"{self.mac}: read of handle 0x{handle:04x} refused (0x{rsp[4]:02x})")
+        return rsp[1:]
+
+    def find_cccd(self, value_handle: int, end_handle: int) -> Optional[int]:
+        """The Client Characteristic Configuration descriptor after a value handle."""
+        if end_handle <= value_handle:
+            return None
+        rsp = self._request(struct.pack("<BHH", ATT_FIND_INFO_REQ, value_handle + 1, end_handle),
+                            ATT_FIND_INFO_RSP)
+        if rsp[0] != ATT_FIND_INFO_RSP or len(rsp) < 2 or rsp[1] != 0x01:  # 0x01: 16-bit UUIDs
+            return None
+        body = rsp[2:]
+        for i in range(0, len(body) - 3, 4):
+            handle, uuid = struct.unpack("<HH", body[i:i + 4])
+            if uuid == GATT_CCCD:
+                return handle
+        return None
+
+    def enable_notifications(self, cccd_handle: int) -> None:
+        rsp = self._request(struct.pack("<BHH", ATT_WRITE_REQ, cccd_handle, 0x0001), ATT_WRITE_RSP)
+        if rsp[0] == ATT_ERROR_RSP:
+            raise TransportError(f"{self.mac}: enabling notifications refused (0x{rsp[4]:02x})")
+
+    def listen(self, seconds: float) -> List[bytes]:
+        """Collect notifications for a while; returns all seen so far."""
+        deadline = time.monotonic() + seconds
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return list(self.notifications)
+            readable, _, _ = select.select([self.fd], [], [], left)
+            if not readable:
+                continue
+            try:
+                data = os.read(self.fd, 512)
+            except BlockingIOError:
+                continue
+            except OSError as exc:
+                raise TransportError(f"{self.mac}: link lost ({exc.strerror})") from exc
+            if not data:
+                raise TransportError(f"{self.mac}: link closed")
+            if data[0] in (ATT_HANDLE_VALUE_NTF, ATT_HANDLE_VALUE_IND):
+                self.notifications.append(data[1:])
+                if data[0] == ATT_HANDLE_VALUE_IND:
+                    self._send(bytes([ATT_HANDLE_VALUE_CFM]))
 
     def write_frames(self, frames: List[bytes]) -> None:
         if self.write_handle is None:
@@ -497,7 +564,6 @@ class FreeBSDBleTransport:
         self._guard = threading.Lock()
         self._stop = threading.Event()
         self.le_problems = enable_le(self.hci_node)
-        cancel_le_connect(self.hci_node)  # clear any attempt left from a previous run
         threading.Thread(target=self._reaper, name="ble-reaper", daemon=True).start()
 
     # -- scan ----------------------------------------------------------------
@@ -577,17 +643,25 @@ class FreeBSDBleTransport:
         # Reuse the address type and handle that worked before.
         types = [previous.addr_type] if previous and previous.write_handle else self._types_to_try()
         errors = []
-        for addr_type in types:
-            link = AttLink(mac, addr_type, self.hci_node)
-            try:
-                link.connect()
-                if previous and previous.write_handle and previous.addr_type == addr_type:
-                    link.write_handle = previous.write_handle
-                self._links[mac] = link
-                return link
-            except TransportError as exc:
-                link.close()
-                errors.append(str(exc))
+        for attempt in (1, 2):
+            for addr_type in types:
+                link = AttLink(mac, addr_type, self.hci_node)
+                try:
+                    link.connect()
+                    if previous and previous.write_handle and previous.addr_type == addr_type:
+                        link.write_handle = previous.write_handle
+                    self._links[mac] = link
+                    return link
+                except TransportError as exc:
+                    link.close()
+                    errors.append(str(exc))
+            timed_out = errors and "did not answer" in errors[-1]
+            if attempt == 2 or timed_out:
+                break  # a timeout already cancelled its own attempt; retrying won't help
+            # A refused connect may be an attempt stuck from an earlier run
+            # ("Command disallowed"): clear it and try once more.
+            cancel_le_connect(self.hci_node)
+            types = types[:1]
         raise TransportError(errors[-1] if errors else f"cannot connect to {mac}")
 
     def _reaper(self) -> None:

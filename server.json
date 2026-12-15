@@ -4,12 +4,12 @@
     "type": "python3",
     "executable": "udi-lotuslantern-ble.py",
     "install": "install.sh",
-    "description": "Control BLEDOM / ELK-BLEDOM (Lotus Lantern app) Bluetooth LED strips from eisy / Polisy using the built-in Bluetooth, or a Raspberry Pi BLE bridge for strips out of range.",
+    "description": "Control BLEDOM / ELK-BLEDOM (Lotus Lantern app) Bluetooth LED strips from eisy using its built-in Bluetooth: colour, white, 29 firmware and 12 eisy effects, scenes, sunrise/sunset, sleep timer, notify flash, music mode.",
     "notice": "Uses the eisy Bluetooth adapter directly (transport=native). Close the Lotus Lantern phone app: strips accept one connection at a time.",
     "shortPoll": "60",
     "longPoll": "600",
     "logLevel": "INFO",
-    "profile_version": "0.0.4",
+    "profile_version": "0.1.0",
     "customParams": {
         "transport": "native",
         "hci_node": "ubt0hci",
@@ -17,13 +17,22 @@
         "bridge_url": "http://192.168.1.50:8765",
         "bridge_token": "",
         "scan_seconds": "8",
-        "auto_add": "true"
+        "auto_add": "true",
+        "effect_fps": "10",
+        "scene1": "",
+        "scene2": "",
+        "scene3": "",
+        "scene4": "",
+        "scene5": "",
+        "scene6": "",
+        "scene7": "",
+        "scene8": ""
     },
     "credits": [
         {
             "title": "udi-lotuslantern-ble",
             "author": "lcruywagen",
-            "version": "0.0.4",
+            "version": "0.1.0",
             "date": "October 2026",
             "source": "https://github.com/YOUR-GITHUB/udi-lotuslantern-ble",
             "license": "MIT"

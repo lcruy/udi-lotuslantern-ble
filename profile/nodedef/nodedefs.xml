@@ -26,10 +26,13 @@
             <st id="GV1" editor="LRGB" />
             <st id="GV2" editor="LRGB" />
             <st id="GV3" editor="LRGB" />
-            <st id="GV4" editor="LMODE" />
+            <st id="GV4" editor="LMODEST" />
             <st id="GV5" editor="LPCT" />
             <st id="GV6" editor="LPCT" />
             <st id="GV7" editor="LLINK" />
+            <st id="GV8" editor="LSCENEST" />
+            <st id="GV9" editor="LMIC" />
+            <st id="GV10" editor="LPCT" />
         </sts>
         <cmds>
             <sends />
@@ -61,6 +64,31 @@
                 </cmd>
                 <cmd id="SETSPEED">
                     <p id="" editor="LPCT" init="GV5" />
+                </cmd>
+                <cmd id="SETSCENE">
+                    <p id="" editor="LSCENE" />
+                </cmd>
+                <cmd id="SUNRISE">
+                    <p id="" editor="LMINUTES" />
+                </cmd>
+                <cmd id="SUNSET">
+                    <p id="" editor="LMINUTES" />
+                </cmd>
+                <cmd id="SLEEP">
+                    <p id="" editor="LMINUTES" />
+                </cmd>
+                <cmd id="NOTIFY">
+                    <p id="C" editor="LPRESET" />
+                    <p id="N" editor="LFLASHES" />
+                </cmd>
+                <cmd id="SETMIC">
+                    <p id="" editor="LMIC" init="GV9" />
+                </cmd>
+                <cmd id="SETMICSENS">
+                    <p id="" editor="LPCT" init="GV10" />
+                </cmd>
+                <cmd id="SETPINORDER">
+                    <p id="" editor="LPINS" />
                 </cmd>
                 <cmd id="RESEND" />
                 <cmd id="QUERY" />

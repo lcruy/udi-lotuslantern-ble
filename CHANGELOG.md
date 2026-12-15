@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.0 — 2026-10-12
+
+New features, after reviewing lotus-led-python, lotus-led (Rust), elkbledom
+(Home Assistant), FergusInLondon/ELK-BLEDOM and two other controllers.
+
+- **12 eisy effects** streamed from the node server: Breathe, Smooth Rainbow, Colour Wave, Fireplace, Candlelight, Aurora, Ocean, Meteor, Comet, Police Lights, Storm, Two-Colour Fade. They
+  follow Brightness and Effect Speed live, resume after Off/On and restarts,
+  and stop cleanly on any new colour/effect command or after 3 failed frames.
+  New `effect_fps` parameter (2–20, default 10).
+- **Scenes**: Set Scene with 18 built-in scenes (Bright White, Daylight, Reading, Warm Evening, Movie, Focus, Night Light, Relax, Chill, Romance, Party, Gaming, Fireplace, Candlelight, Aurora, Ocean, Christmas, Halloween) and
+  User Scene 1–8 from the `scene1`…`scene8` parameters. New Scene status.
+- **Transitions**: Sunrise, Sunset and Sleep Timer (1–120 minutes).
+- **Notify Flash**: flash a colour 1–20 times, then restore what was showing.
+- **Music Mode** using the strip's own mic (Classic/Soft/Dynamic/Disco) and
+  Mic Sensitivity. New Microphone and Mic Sensitivity status.
+- **Fix Colour Wiring**: set the RGB pin order for strips with swapped colours.
+- Probe: `--query` lists the strip's GATT characteristics, reads its firmware
+  id and tests whether it answers a state query on FFF4; `--no-scan`.
+- Stuck-connect cancel now runs only after a failed or timed-out connect,
+  not at every start (stops the "HCI command failed" lines in dmesg).
+- Tests: effects/scenes/transitions/mic/pin order, GATT read and
+  notifications, and a profile-vs-code consistency check.
+
 ## 0.0.4 — 2026-10-11
 
 First working control from a real eisy (FreeBSD 14.3, Intel BT 5.2): blink

@@ -10,6 +10,7 @@ import udi_interface
 
 from transports import TransportError, default_kind, make_transport
 
+from . import effects as fx
 from .strip import LotusStrip
 
 LOGGER = udi_interface.LOGGER
@@ -27,7 +28,10 @@ DEFAULT_PARAMS = {
     "bridge_token": "",
     "scan_seconds": "8",
     "auto_add": "true",
+    "effect_fps": "10",
 }
+# User Scene 1-8, e.g.  scene1 = effect=fire; brightness=70; speed=40
+DEFAULT_PARAMS.update({f"scene{i}": "" for i in range(1, fx.USER_SCENE_COUNT + 1)})
 
 
 def normalise_mac(mac: str) -> str:
@@ -143,9 +147,39 @@ class LotusController(udi_interface.Node):
                 LOGGER.error("transport: %s", exc)
                 self.setDriver("GV1", BRIDGE_DOWN)
 
+        self._check_user_scenes()
         self._restore_nodes()
         self._params_ready = True
         self.check_bridge()
+
+    # ── scenes and effect settings ────────────────────────────────────────────
+
+    def user_scene(self, slot: int):
+        """(spec, None) for User Scene ``slot``, or (None, reason)."""
+        if not 1 <= slot <= fx.USER_SCENE_COUNT:
+            return None, "no such scene"
+        text = (self.Parameters[f"scene{slot}"] or "").strip()
+        if not text:
+            return None, f"not defined -- set the scene{slot} parameter, e.g. color=#FF8800; brightness=40"
+        try:
+            return fx.parse_scene(text), None
+        except ValueError as exc:
+            return None, str(exc)
+
+    def _check_user_scenes(self):
+        for slot in range(1, fx.USER_SCENE_COUNT + 1):
+            if (self.Parameters[f"scene{slot}"] or "").strip():
+                spec, error = self.user_scene(slot)
+                if spec is None:
+                    self.Notices[f"scene{slot}"] = f"scene{slot}: {error}"
+                    LOGGER.warning("scene%d: %s", slot, error)
+
+    def effect_fps(self) -> int:
+        """Frames per second for eisy effects: 2-20, default 10."""
+        try:
+            return max(2, min(20, int(float(self.Parameters["effect_fps"] or 10))))
+        except (TypeError, ValueError):
+            return 10
 
     # ── nodes ─────────────────────────────────────────────────────────────────
 
